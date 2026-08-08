@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work Time Calculator — 8 Hour Rule</title>
+<style>
+  :root{
+    --bg:#0e1116;
+    --panel:#161b22;
+    --panel-2:#1c232d;
+    --line:#242c38;
+    --text:#e6edf3;
+    --muted:#8b98a9;
+    --accent:#3b82f6;
+    --accent-soft:#1d4ed8;
+    --good:#22c55e;
+    --warn:#f59e0b;
+    --bad:#ef4444;
+    --break:#7c5cff;
+    --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.45;
+    min-height:100vh;
+    padding:24px 18px 60px;
+  }
+  .wrap{max-width:1040px;margin:0 auto}
+
+  header.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  header.top h1{font-size:1.25rem;margin:0;letter-spacing:-.01em}
+  header.top .sub{color:var(--muted);font-size:.85rem}
+  .clock{font-family:var(--mono);color:var(--muted);font-size:.85rem;text-align:right}
+  .clock small{display:block;font-size:.68rem;opacity:.7}
+
+  /* ---------- panels ---------- */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px;
+    margin-bottom:22px;
+  }
+  .panel-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .badge{
+    font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    background:var(--accent);color:#fff;padding:3px 9px;border-radius:999px;
+  }
+  .panel-head h2{font-size:1rem;margin:0;font-weight:600}
+  .panel-head .hint{margin-left:auto;color:var(--muted);font-size:.78rem;font-family:var(--mono)}
+
+  textarea{
+    width:100%;min-height:200px;resize:vertical;
+    background:#0b0e13;color:var(--text);
+    border:1px solid var(--line);border-radius:10px;
+    padding:14px;font-family:var(--mono);font-size:.8rem;line-height:1.6;
+  }
+  textarea:focus{outline:none;border-color:var(--accent)}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  button{
+    font:inherit;font-weight:600;font-size:.87rem;cursor:pointer;
+    border-radius:9px;padding:10px 18px;border:1px solid transparent;transition:.15s;
+  }
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:#2f6fd6}
+  .btn-ghost{background:transparent;color:var(--muted);border-color:var(--line)}
+  .btn-ghost:hover{color:var(--text);border-color:#3a4553}
+  .kbd{margin-left:auto;color:#5d6a7b;font-size:.74rem;font-family:var(--mono)}
+  .err{
+    display:none;margin-top:12px;padding:11px 14px;border-radius:9px;
+    background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);
+    color:#ffb4b4;font-size:.84rem;font-family:var(--mono);
+  }
+  .err.show{display:block}
+
+  /* ---------- results ---------- */
+  #part2 .empty{color:var(--muted);font-size:.88rem;padding:22px 0;text-align:center}
+  .results{display:none}
+  .results.show{display:block}
+
+  .hero{
+    display:flex;gap:34px;align-items:center;flex-wrap:wrap;
+    background:var(--panel-2);border:1px solid var(--line);
+    border-radius:var(--radius);padding:24px;margin-bottom:18px;
+  }
+  .ring{position:relative;flex:0 0 auto;width:186px;height:186px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .track{stroke:#232c38;fill:none;stroke-width:14}
+  .ring .fill{fill:none;stroke-width:14;stroke-linecap:round;transition:stroke-dashoffset .8s cubic-bezier(.2,.7,.3,1),stroke .4s}
+  .ring .pct{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;font-family:var(--mono);
+  }
+  .ring .pct b{font-size:1.5rem;font-weight:700}
+  .ring .pct span{font-size:.66rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
+
+  .hero-main{flex:1 1 260px;min-width:250px}
+  .hero-label{font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .big{
+    font-family:var(--mono);font-size:4.6rem;font-weight:800;line-height:1;letter-spacing:-.03em;
+    display:flex;align-items:baseline;gap:2px;flex-wrap:wrap;
+  }
+  .big .u{font-size:1.5rem;font-weight:600;opacity:.55;margin-right:12px}
+  .big .sec{font-size:1.35rem;font-weight:600;opacity:.45;margin-left:-6px}
+  .big.is-done{color:var(--good);text-shadow:0 0 34px rgba(34,197,94,.35)}
+  .big.is-run{color:var(--accent);text-shadow:0 0 34px rgba(59,130,246,.32)}
+  .hero-note{margin-top:12px;font-size:.9rem;color:var(--muted)}
+  .hero-note b{color:var(--text)}
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;margin-top:14px;
+    padding:7px 14px;border-radius:999px;font-size:.83rem;font-weight:600;
+  }
+  .pill.live{background:rgba(59,130,246,.13);color:#8fbaff;border:1px solid rgba(59,130,246,.35)}
+  .pill.done{background:rgba(34,197,94,.13);color:#7ee0a0;border:1px solid rgba(34,197,94,.35)}
+  .pill.off{background:rgba(139,152,169,.12);color:var(--muted);border:1px solid var(--line)}
+  .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .pill.live .dot{animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+
+  /* filling time loader */
+  .loader{margin:6px 0 20px}
+  .loader-top{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:7px;font-family:var(--mono)}
+  .bar{position:relative;height:22px;background:#0b0e13;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .bar-fill{
+    position:absolute;left:0;top:0;bottom:0;width:0;border-radius:999px;
+    background:linear-gradient(90deg,var(--accent-soft),var(--accent));
+    transition:width .8s cubic-bezier(.2,.7,.3,1),background .4s;
+  }
+  .bar-fill.is-done{background:linear-gradient(90deg,#15803d,var(--good))}
+  .bar-fill::after{
+    content:"";position:absolute;inset:0;border-radius:999px;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);
+    background-size:220px 100%;background-repeat:no-repeat;
+    animation:sheen 1.9s linear infinite;
+  }
+  .bar-fill.static::after{animation:none;background:none}
+  @keyframes sheen{0%{background-position:-220px 0}100%{background-position:calc(100% + 220px) 0}}
+  .ticks{display:flex;justify-content:space-between;margin-top:6px;font-size:.68rem;color:#5d6a7b;font-family:var(--mono)}
+
+  /* stat cards */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:20px}
+  .card{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:15px 16px}
+  .card .k{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  .card .v{font-family:var(--mono);font-size:1.45rem;font-weight:700;letter-spacing:-.02em}
+  .card .s{font-size:.74rem;color:var(--muted);margin-top:3px}
+  .card.in{border-left:3px solid var(--good)}
+  .card.out{border-left:3px solid var(--bad)}
+  .card.brk{border-left:3px solid var(--break)}
+  .card.leave{border-left:3px solid var(--warn)}
+  .card.leave .v{color:var(--warn);font-size:1.6rem}
+
+  /* timeline */
+  .section-t{font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .timeline{height:34px;border-radius:9px;overflow:hidden;display:flex;background:#0b0e13;border:1px solid var(--line)}
+  .seg{height:100%}
+  .seg.work{background:linear-gradient(180deg,#3b82f6,#2563eb)}
+  .seg.work.live{background:repeating-linear-gradient(45deg,#3b82f6,#3b82f6 8px,#2f6fd6 8px,#2f6fd6 16px)}
+  .seg.brk{background:repeating-linear-gradient(45deg,#3a3357,#3a3357 6px,#463c6b 6px,#463c6b 12px)}
+  .tl-ends{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.7rem;color:var(--muted);margin-top:6px}
+  .legend{display:flex;gap:16px;margin-top:10px;font-size:.75rem;color:var(--muted);flex-wrap:wrap}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+  /* session flow */
+  .flow{border:1px solid var(--line);border-radius:12px;background:var(--panel-2);overflow:hidden}
+  .frow{display:flex;align-items:stretch;gap:15px;padding:14px 18px}
+  .frow + .frow{border-top:1px solid rgba(36,44,56,.75)}
+  .fmark{flex:0 0 12px;display:flex;flex-direction:column;align-items:center}
+  .fmark .ln{width:2px;flex:1;background:var(--line);min-height:8px}
+  .fdot{width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.16);flex:0 0 auto}
+  .frow:first-child .ln.top,.frow:last-child .ln.bot{visibility:hidden}
+  .frow.brk .fdot{width:9px;height:9px;background:var(--break);box-shadow:0 0 0 3px rgba(124,92,255,.16)}
+  .frow.live .fdot{animation:pulse 1.4s ease-in-out infinite}
+  .frow.leave .fdot{background:var(--warn);box-shadow:0 0 0 3px rgba(245,158,11,.16)}
+  .frow.leave.ok .fdot{background:var(--good);box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+  .fbody{display:flex;flex-direction:column;justify-content:center;min-width:0}
+  .ftitle{font-size:.68rem;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+  .ftime{font-family:var(--mono);font-size:1.05rem;font-weight:600;margin-top:3px;white-space:nowrap}
+  .ftime .arw{color:#5d6a7b;margin:0 9px;font-weight:400}
+  .ftime .run{color:var(--accent)}
+  .fdur{
+    margin-left:auto;align-self:center;font-family:var(--mono);
+    font-size:1.2rem;font-weight:700;color:var(--accent);white-space:nowrap;padding-left:12px;
+  }
+  .frow.brk .ftime{font-size:.93rem;font-weight:500;color:var(--muted)}
+  .frow.brk .fdur{color:#b9a5ff;font-size:1.05rem}
+  .frow.leave{background:rgba(245,158,11,.07)}
+  .frow.leave .fdur{color:var(--warn);font-size:1.45rem}
+  .frow.leave.ok{background:rgba(34,197,94,.07)}
+  .frow.leave.ok .fdur{color:var(--good)}
+  @media(max-width:560px){
+    .frow{flex-wrap:wrap}
+    .fdur{margin-left:23px;padding-left:0;align-self:flex-start;width:100%}
+  }
+  .warnbox{
+    margin-top:16px;padding:10px 13px;border-radius:9px;font-size:.82rem;
+    background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#f5cd82;
+  }
+  @media(max-width:620px){
+    .big{font-size:3.3rem}
+    .hero{gap:22px;padding:20px}
+    .ring{width:150px;height:150px}
+    .ring svg{width:150px;height:150px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>Work Time Calculator</h1>
+      <div class="sub">8-hour rule &middot; break time is unpaid and excluded from work hours</div>
+    </div>
+    <div class="clock"><span id="wallClock">--:--:--</span><small id="wallZone">local</small></div>
+  </header>
+
+  <!-- ================= PART 1 : INPUT ================= -->
+  <section class="panel" id="part1">
+    <div class="panel-head">
+      <span class="badge">Part 1</span>
+      <h2>API Response</h2>
+      <span class="hint">paste the /my-today response</span>
+    </div>
+
+    <textarea id="apiInput" spellcheck="false" placeholder='{
+  "status": "working",
+  "current_session": {
+    "id": 119688,
+    "punch_in": "2026-08-08T11:39:00+05:30",
+    "punch_out": null,
+    "duration_minutes": null
+  },
+  "sessions_today": [
+    {
+      "id": 119688,
+      "punch_in": "2026-08-08T11:39:00+05:30",
+      "punch_out": null,
+      "duration_minutes": null
+    }
+  ],
+  "total_today_minutes": 0,
+  "target_minutes": 480,
+  "break_minutes": 0
+}'></textarea>
+
+    <div class="controls">
+      <button class="btn-primary" id="submitBtn">Submit</button>
+      <button class="btn-ghost" id="sampleBtn">Load your sample</button>
+      <button class="btn-ghost" id="fullBtn">Load full day</button>
+      <button class="btn-ghost" id="clearBtn">Clear</button>
+      <span class="kbd">Ctrl + Enter</span>
+    </div>
+
+    <div class="err" id="errBox"></div>
+  </section>
+
+  <!-- ================= PART 2 : RESULT ================= -->
+  <section class="panel" id="part2">
+    <div class="panel-head">
+      <span class="badge" style="background:#7c5cff">Part 2</span>
+      <h2>Timing Breakdown</h2>
+      <span class="hint" id="metaHint"></span>
+    </div>
+
+    <div class="empty" id="emptyState">Submit an API response above to see your work-time breakdown.</div>
+
+    <div class="results" id="results">
+
+      <!-- hero: completed hours, big + highlighted -->
+      <div class="hero">
+        <div class="ring">
+          <svg width="186" height="186" viewBox="0 0 186 186">
+            <circle class="track" cx="93" cy="93" r="79"></circle>
+            <circle class="fill" id="ringFill" cx="93" cy="93" r="79"
+                    stroke="#3b82f6" stroke-dasharray="496.4" stroke-dashoffset="496.4"></circle>
+          </svg>
+          <div class="pct"><b id="ringPct">0%</b><span id="ringOf">of 8h</span></div>
+        </div>
+
+        <div class="hero-main">
+          <div class="hero-label">Completed working hours</div>
+          <div class="big is-run" id="bigWorked">0<span class="u">h</span>00<span class="u">m</span></div>
+          <div class="hero-note" id="remainNote"></div>
+          <div class="pill off" id="statusPill"><span class="dot"></span><span id="statusTxt">&mdash;</span></div>
+        </div>
+      </div>
+
+      <!-- filling time loader -->
+      <div class="loader">
+        <div class="loader-top">
+          <span id="loaderLeft">0h 00m worked</span>
+          <span id="loaderRight">8h 00m target</span>
+        </div>
+        <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+        <div class="ticks" id="ticks"></div>
+      </div>
+
+      <!-- key stats -->
+      <div class="grid">
+        <div class="card in">
+          <div class="k">Punch In</div>
+          <div class="v" id="cIn">&mdash;</div>
+          <div class="s" id="cInSub">first punch</div>
+        </div>
+        <div class="card out">
+          <div class="k">Punch Out</div>
+          <div class="v" id="cOut">&mdash;</div>
+          <div class="s" id="cOutSub">last punch</div>
+        </div>
+        <div class="card brk">
+          <div class="k">Break Time</div>
+          <div class="v" id="cBrk">&mdash;</div>
+          <div class="s" id="cBrkSub">unpaid</div>
+        </div>
+        <div class="card leave">
+          <div class="k">Leave Office At</div>
+          <div class="v" id="cLeave">&mdash;</div>
+          <div class="s" id="cLeaveSub">to complete 8h</div>
+        </div>
+      </div>
+
+      <!-- timeline -->
+      <p class="section-t">Day timeline</p>
+      <div class="timeline" id="timeline"></div>
+      <div class="tl-ends"><span id="tlStart">&mdash;</span><span id="tlEnd">&mdash;</span></div>
+      <div class="legend">
+        <span><i style="background:#3b82f6"></i>Work</span>
+        <span><i style="background:#463c6b"></i>Break</span>
+        <span><i style="background:#0b0e13;border:1px solid #242c38"></i>Still to go</span>
+      </div>
+
+      <!-- session flow -->
+      <p class="section-t" style="margin-top:24px">Session flow</p>
+      <div class="flow" id="flow"></div>
+
+      <div class="warnbox" id="warnBox" style="display:none"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var DEFAULT_TARGET_MIN = 480;            // 8 hour rule, overridden by target_minutes
+  var CIRC      = 2 * Math.PI * 79;        // ring circumference
+  var state     = null;                    // last parsed model
+  var liveTimer = null;
+  var TZ        = null;                    // display offset in minutes east of UTC (from the API timestamps)
+
+  function $(id){ return document.getElementById(id); }
+  function pad(n){ return n < 10 ? "0" + n : "" + n; }
+
+  /* ---------------- time zone ----------------
+     The API sends "2026-08-08T11:39:00+05:30". 11:39 must read as 11:39 whatever
+     time zone the browser sits in, so every display goes through the offset that
+     came with the data. Maths always runs on absolute instants. */
+
+  function offsetOf(str){
+    var m = String(str).match(/([+-])(\d{2}):?(\d{2})$/);
+    if(m) return (m[1] === "-" ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt(m[3], 10));
+    if(/[Zz]$/.test(String(str))) return 0;
+    return null;
+  }
+
+  function tzLabel(mins){
+    if(mins === null) return "local time";
+    var s = mins < 0 ? "-" : "+", a = Math.abs(mins);
+    return "UTC" + s + pad(Math.floor(a / 60)) + ":" + pad(a % 60);
+  }
+
+  // Shift an instant so the local getters read as the API's zone.
+  function inTz(d){
+    if(TZ === null) return d;
+    return new Date(d.getTime() + (TZ + d.getTimezoneOffset()) * 60000);
+  }
+
+  /* ---------------- formatting ---------------- */
+
+  function fmtClock(d){
+    if(!d) return "—";
+    var z = inTz(d), h = z.getHours(), m = z.getMinutes();
+    var ap = h >= 12 ? "PM" : "AM", h12 = h % 12;
+    if(h12 === 0) h12 = 12;
+    return pad(h12) + ":" + pad(m) + " " + ap;
+  }
+
+  function fmtDur(ms){                       // elapsed time floors
+    if(ms < 0) ms = 0;
+    var t = Math.floor(ms / 60000);
+    return Math.floor(t / 60) + "h " + pad(t % 60) + "m";
+  }
+
+  // Remaining time must round up, otherwise a live clock reads
+  // "3h 00m worked / 4h 59m left" and the two don't add up to the target.
+  function fmtDurUp(ms){
+    if(ms < 0) ms = 0;
+    var t = Math.ceil(ms / 60000);
+    return Math.floor(t / 60) + "h " + pad(t % 60) + "m";
+  }
+
+  function fmtShort(ms){                     // "8h" / "7h 30m", for labels
+    var t = Math.round(ms / 60000), h = Math.floor(t / 60), m = t % 60;
+    return m ? h + "h " + m + "m" : h + "h";
+  }
+
+  function fmtBig(ms, withSeconds){
+    if(ms < 0) ms = 0;
+    var total = Math.floor(ms / 1000);
+    var h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60;
+    var out = h + '<span class="u">h</span>' + pad(m) + '<span class="u">m</span>';
+    if(withSeconds) out += '<span class="sec">' + pad(s) + 's</span>';
+    return out;
+  }
+
+  function fmtDate(d){
+    var mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    var z = inTz(d);
+    return z.getDate() + " " + mo[z.getMonth()] + " " + z.getFullYear();
+  }
+
+  function sameDayTz(a, b){
+    var x = inTz(a), y = inTz(b);
+    return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+  }
+
+  /* ---------------- parsing ---------------- */
+
+  function pick(obj, names){
+    if(!obj || typeof obj !== "object") return null;
+    for(var i = 0; i < names.length; i++){
+      var v = obj[names[i]];
+      if(v !== undefined && v !== null && v !== "") return v;
+    }
+    return null;
+  }
+
+  var IN_KEYS  = ["punch_in","punchIn","start","start_time","startTime","in_time","inTime","check_in","checkIn","from"];
+  var OUT_KEYS = ["punch_out","punchOut","end","end_time","endTime","out_time","outTime","check_out","checkOut","to"];
+
+  function toDate(val, baseDate){
+    if(val === null || val === undefined || val === "") return null;
+    if(val instanceof Date) return val;
+
+    if(typeof val === "number") return new Date(val < 1e12 ? val * 1000 : val);
+
+    var s = String(val).trim();
+    if(/^\d{10}$|^\d{13}$/.test(s)){
+      var n = parseInt(s, 10);
+      return new Date(n < 1e12 ? n * 1000 : n);
+    }
+
+    // bare "HH:mm" / "HH:mm:ss" / "hh:mm AM" -> hang it off the record's date, in the record's zone
+    var m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?$/);
+    if(m){
+      var h = parseInt(m[1], 10), ap = m[4] ? m[4].toUpperCase() : null;
+      if(ap === "PM" && h < 12) h += 12;
+      if(ap === "AM" && h === 12) h = 0;
+      var z = inTz(baseDate || new Date());
+      var iso = z.getFullYear() + "-" + pad(z.getMonth() + 1) + "-" + pad(z.getDate()) +
+                "T" + pad(h) + ":" + m[2] + ":" + (m[3] || "00");
+      if(TZ !== null){
+        var sign = TZ < 0 ? "-" : "+", a = Math.abs(TZ);
+        iso += sign + pad(Math.floor(a / 60)) + ":" + pad(a % 60);
+      }
+      var bare = new Date(iso);
+      return isNaN(bare.getTime()) ? null : bare;
+    }
+
+    var d = new Date(s.replace(" ", "T"));
+    if(!isNaN(d.getTime())) return d;
+    d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function findArray(obj, keys, depth){
+    if(depth > 4 || !obj || typeof obj !== "object") return null;
+    for(var i = 0; i < keys.length; i++){
+      if(Array.isArray(obj[keys[i]])) return obj[keys[i]];
+    }
+    for(var k in obj){
+      if(!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      if(obj[k] && typeof obj[k] === "object" && !Array.isArray(obj[k])){
+        var nested = findArray(obj[k], keys, (depth || 0) + 1);
+        if(nested) return nested;
+      }
+    }
+    return null;
+  }
+
+  // Sniff the zone offset out of the first ISO timestamp we can find.
+  function sniffTz(node, depth){
+    if(depth > 5 || node === null || node === undefined) return null;
+    if(typeof node === "string"){
+      return /\d{4}-\d{2}-\d{2}T/.test(node) ? offsetOf(node) : null;
+    }
+    if(typeof node !== "object") return null;
+    for(var k in node){
+      if(!Object.prototype.hasOwnProperty.call(node, k)) continue;
+      var got = sniffTz(node[k], (depth || 0) + 1);
+      if(got !== null) return got;
+    }
+    return null;
+  }
+
+  function parse(text){
+    var raw;
+    try{ raw = JSON.parse(text); }
+    catch(e){ throw new Error("Invalid JSON — " + e.message); }
+    if(!raw || typeof raw !== "object") throw new Error("Expected a JSON object.");
+
+    TZ = sniffTz(raw, 0);
+
+    var target = pick(raw, ["target_minutes","targetMinutes","target","required_minutes","shift_minutes"]);
+    target = (typeof target === "number" && target > 0) ? target : DEFAULT_TARGET_MIN;
+
+    var apiBreak = pick(raw, ["break_minutes","breakMinutes","total_break_minutes","breakTime"]);
+    apiBreak = typeof apiBreak === "number" ? apiBreak : null;
+
+    var apiTotal = pick(raw, ["total_today_minutes","totalTodayMinutes","total_minutes","worked_minutes"]);
+    apiTotal = typeof apiTotal === "number" ? apiTotal : null;
+
+    // 1. sessions array
+    var arr = findArray(raw, ["sessions_today","sessions","sessionsToday","session_list","sessions_list","logs","records","entries"], 0);
+    var list = [];
+
+    if(arr && arr.length){
+      list = arr.slice();
+    }else{
+      // 2. fall back to a single current_session, or punch_in/punch_out at the root
+      var cur = pick(raw, ["current_session","currentSession","session","today"]);
+      if(cur && typeof cur === "object" && pick(cur, IN_KEYS)) list = [cur];
+      else if(pick(raw, IN_KEYS)) list = [raw];
+      else if(arr) throw new Error("sessions_today is empty — no punches recorded yet today.");
+      else throw new Error('No sessions found. Expected "sessions_today" (or a "current_session") with punch_in / punch_out.');
+    }
+
+    // current_session may be a session not yet mirrored into the array
+    var current = pick(raw, ["current_session","currentSession"]);
+    if(current && typeof current === "object" && pick(current, IN_KEYS)){
+      var dup = false;
+      for(var c = 0; c < list.length; c++){
+        var same = (current.id !== undefined && list[c].id === current.id) ||
+                   String(pick(list[c], IN_KEYS)) === String(pick(current, IN_KEYS));
+        if(same){ dup = true; break; }
+      }
+      if(!dup) list.push(current);
+    }
+
+    var dateField = pick(raw, ["date","work_date","workDate","attendance_date","day"]);
+    var baseDate  = dateField ? toDate(String(dateField).length <= 10 ? String(dateField) + "T00:00:00" : dateField, new Date()) : null;
+    if(!baseDate || isNaN(baseDate.getTime())) baseDate = new Date();
+
+    var sessions = [];
+    for(var i = 0; i < list.length; i++){
+      var s = list[i];
+      if(!s || typeof s !== "object") continue;
+
+      var startRaw = pick(s, IN_KEYS);
+      if(startRaw === null) continue;                       // skip rows with no punch-in
+
+      var start = toDate(startRaw, baseDate);
+      if(!start) throw new Error('Could not read punch_in "' + startRaw + '" in session #' + (i + 1) + ".");
+
+      var endRaw = pick(s, OUT_KEYS);
+      var end    = endRaw === null ? null : toDate(endRaw, baseDate);
+      if(endRaw !== null && !end) throw new Error('Could not read punch_out "' + endRaw + '" in session #' + (i + 1) + ".");
+
+      // closed by duration only (punch_out missing but duration given)
+      var dm = pick(s, ["duration_minutes","durationMinutes","duration"]);
+      if(!end && typeof dm === "number" && dm > 0) end = new Date(start.getTime() + dm * 60000);
+
+      if(end && end < start) throw new Error("Session #" + (i + 1) + " punches out before it punches in.");
+
+      sessions.push({ start: start, end: end, id: s.id });
+    }
+
+    if(!sessions.length) throw new Error("No usable sessions — every entry was missing a punch_in.");
+
+    sessions.sort(function(a, b){ return a.start - b.start; });
+
+    return {
+      sessions: sessions,
+      targetMs: target * 60000,
+      apiBreakMs: apiBreak === null ? null : apiBreak * 60000,
+      apiTotalMs: apiTotal === null ? null : apiTotal * 60000,
+      status: pick(raw, ["status","state","attendance_status"]),
+      employee: pick(raw, ["employee_id","employeeId","emp_code","name","employee_name","user_id"]),
+      date: sessions[0].start
+    };
+  }
+
+  /* ---------------- calculation ---------------- */
+
+  function compute(m){
+    var now = new Date();
+    var isToday = sameDayTz(m.date, now);
+
+    var blocks = [], open = false, stale = false;
+
+    for(var i = 0; i < m.sessions.length; i++){
+      var s = m.sessions[i];
+      if(s.end){
+        blocks.push({ start: s.start, end: s.end, live: false });
+      }else if(isToday && now > s.start){
+        blocks.push({ start: s.start, end: now, live: true });
+        open = true;
+      }else{
+        // open session on a past date, or a punch-in in the future: count it as zero
+        blocks.push({ start: s.start, end: s.start, live: false });
+        stale = true;
+      }
+    }
+
+    var worked = 0;
+    for(var j = 0; j < blocks.length; j++) worked += blocks[j].end - blocks[j].start;
+
+    // Breaks are the gaps between consecutive sessions.
+    var breaks = [], gapMs = 0;
+    for(var k = 1; k < blocks.length; k++){
+      var gap = blocks[k].start - blocks[k - 1].end;
+      if(gap > 0){ breaks.push({ start: blocks[k - 1].end, end: blocks[k].start }); gapMs += gap; }
+    }
+
+    // The server also reports break_minutes; trust whichever is larger so an
+    // explicitly logged break is never under-counted.
+    var breakMs   = m.apiBreakMs !== null ? Math.max(gapMs, m.apiBreakMs) : gapMs;
+    var breakFromApi = m.apiBreakMs !== null && m.apiBreakMs > gapMs;
+    var extraBreak = breakMs - gapMs;              // logged break not visible as a gap
+
+    var firstIn   = blocks[0].start;
+    var lastEnd   = blocks[blocks.length - 1].end;
+    var lastOut   = null;
+    for(var q = m.sessions.length - 1; q >= 0; q--){ if(m.sessions[q].end){ lastOut = m.sessions[q].end; break; } }
+
+    var remaining = Math.max(0, m.targetMs - worked);
+    var done      = worked >= m.targetMs;
+    var anchor    = open ? now : lastEnd;          // on a break -> assume you punch back in now
+    var leaveAt   = done ? lastEnd : new Date(anchor.getTime() + remaining + extraBreak);
+
+    return {
+      blocks: blocks, breaks: breaks,
+      worked: worked, breakMs: breakMs, gapMs: gapMs, breakFromApi: breakFromApi,
+      remaining: remaining, done: done, live: open, stale: stale, isToday: isToday,
+      firstIn: firstIn, lastOut: lastOut, lastEnd: lastEnd, leaveAt: leaveAt,
+      pct: Math.min(1, worked / m.targetMs)
+    };
+  }
+
+  /* ---------------- render ---------------- */
+
+  function render(m){
+    var r = compute(m);
+    var targetLabel = fmtShort(m.targetMs);
+
+    // --- hero: completed hours, big + highlighted
+    var big = $("bigWorked");
+    big.innerHTML = fmtBig(r.worked, r.live);
+    big.className = "big " + (r.done ? "is-done" : "is-run");
+
+    // --- ring
+    var ring = $("ringFill");
+    ring.setAttribute("stroke", r.done ? "#22c55e" : "#3b82f6");
+    ring.setAttribute("stroke-dashoffset", String(CIRC * (1 - r.pct)));
+    $("ringPct").textContent = Math.floor(r.pct * 100) + "%";
+    $("ringPct").style.color = r.done ? "#22c55e" : "#e6edf3";
+    $("ringOf").textContent  = "of " + targetLabel;
+
+    // --- filling time loader
+    var fill = $("barFill");
+    fill.style.width = (r.pct * 100) + "%";
+    fill.className   = "bar-fill" + (r.done ? " is-done static" : (r.live ? "" : " static"));
+    $("loaderLeft").textContent  = fmtDur(r.worked) + " worked";
+    $("loaderRight").textContent = r.done ? targetLabel + " target met" : fmtDurUp(r.remaining) + " remaining";
+
+    var ticks = $("ticks");
+    ticks.innerHTML = "";
+    for(var t = 0; t <= 4; t++){
+      var sp = document.createElement("span");
+      sp.textContent = fmtShort(m.targetMs * t / 4);
+      ticks.appendChild(sp);
+    }
+
+    // --- note + status
+    if(r.done){
+      var over = r.worked - m.targetMs;
+      $("remainNote").innerHTML = over >= 60000
+        ? targetLabel + " target met — <b>" + fmtDur(over) + "</b> overtime."
+        : targetLabel + " target met.";
+    }else{
+      $("remainNote").innerHTML = "<b>" + fmtDurUp(r.remaining) + "</b> left to complete " + targetLabel + ".";
+    }
+
+    var pill = $("statusPill"), ptxt = $("statusTxt");
+    if(r.done){      pill.className = "pill done"; ptxt.textContent = "Target complete — free to leave"; }
+    else if(r.live){ pill.className = "pill live"; ptxt.textContent = "Punched in — counting live"; }
+    else if(r.stale){pill.className = "pill off";  ptxt.textContent = "Session left open"; }
+    else{            pill.className = "pill off";  ptxt.textContent = "Punched out — clock paused"; }
+
+    // --- stat cards
+    $("cIn").textContent    = fmtClock(r.firstIn);
+    $("cInSub").textContent = r.blocks.length > 1 ? "first of " + r.blocks.length + " sessions" : "first punch";
+
+    if(r.live){
+      $("cOut").textContent    = "still in";
+      $("cOutSub").textContent = r.lastOut ? "last out " + fmtClock(r.lastOut) : "no punch out yet";
+    }else{
+      $("cOut").textContent    = fmtClock(r.lastEnd);
+      $("cOutSub").textContent = "last punch";
+    }
+
+    $("cBrk").textContent    = fmtDur(r.breakMs);
+    $("cBrkSub").textContent = r.breakFromApi ? "from break_minutes · unpaid"
+                             : r.breaks.length ? r.breaks.length + (r.breaks.length > 1 ? " breaks · unpaid" : " break · unpaid")
+                             : "no break taken";
+
+    if(r.done){
+      $("cLeave").textContent    = "Now";
+      $("cLeaveSub").textContent = targetLabel + " already complete";
+    }else{
+      $("cLeave").textContent    = fmtClock(r.leaveAt);
+      $("cLeaveSub").textContent = r.live ? "if you stay punched in" : "if you punch back in now";
+    }
+
+    // --- timeline
+    var tl = $("timeline");
+    tl.innerHTML = "";
+    var t0   = r.blocks[0].start.getTime();
+    var tEnd = r.done ? r.lastEnd.getTime() : Math.max(r.lastEnd.getTime(), r.leaveAt.getTime());
+    var span = Math.max(60000, tEnd - t0);
+    var cursor = t0;
+
+    function seg(from, to, cls, title){
+      var w = ((to - from) / span) * 100;
+      if(w <= 0) return;
+      var el = document.createElement("div");
+      el.className = "seg " + cls;
+      el.style.width = w + "%";
+      el.title = title;
+      tl.appendChild(el);
+    }
+
+    for(var b = 0; b < r.blocks.length; b++){
+      var blk = r.blocks[b];
+      if(blk.start.getTime() > cursor)
+        seg(cursor, blk.start.getTime(), "brk", "Break · " + fmtDur(blk.start - cursor));
+      seg(blk.start.getTime(), blk.end.getTime(), "work" + (blk.live ? " live" : ""),
+          "Work · " + fmtClock(blk.start) + " – " + (blk.live ? "now" : fmtClock(blk.end)));
+      cursor = blk.end.getTime();
+    }
+    if(!r.done && tEnd > cursor) seg(cursor, tEnd, "", "Still to go · " + fmtDurUp(tEnd - cursor));
+
+    $("tlStart").textContent = fmtClock(r.blocks[0].start);
+    $("tlEnd").textContent   = r.done ? fmtClock(r.lastEnd) : fmtClock(r.leaveAt) + " · leave";
+
+    // --- session flow: punch in -> punch out -> break -> punch in ... -> leave
+    var flow = $("flow");
+    flow.innerHTML = "";
+
+    function frow(cls, title, timeHtml, dur){
+      var el = document.createElement("div");
+      el.className = "frow " + cls;
+      el.innerHTML =
+        '<div class="fmark"><i class="ln top"></i><span class="fdot"></span><i class="ln bot"></i></div>' +
+        '<div class="fbody"><div class="ftitle">' + title + '</div>' +
+        '<div class="ftime">' + timeHtml + "</div></div>" +
+        '<div class="fdur">' + dur + "</div>";
+      flow.appendChild(el);
+    }
+
+    var rows = [];
+    for(var w1 = 0; w1 < r.blocks.length; w1++) rows.push({ t: r.blocks[w1].start, kind: "w", iv: r.blocks[w1] });
+    for(var b1 = 0; b1 < r.breaks.length; b1++) rows.push({ t: r.breaks[b1].start, kind: "b", iv: r.breaks[b1] });
+    rows.sort(function(x, y){ return x.t - y.t; });
+
+    var sN = 0, bN = 0;
+    for(var i = 0; i < rows.length; i++){
+      var iv = rows[i].iv;
+      if(rows[i].kind === "w"){
+        sN++;
+        var out = iv.live ? '<span class="run">running</span>' : fmtClock(iv.end);
+        frow(iv.live ? "live" : "",
+             "Session " + sN + (iv.live ? " · punched in" : ""),
+             fmtClock(iv.start) + '<span class="arw">&rarr;</span>' + out,
+             fmtDur(iv.end - iv.start));
+      }else{
+        bN++;
+        frow("brk", "Break " + (r.breaks.length > 1 ? bN : ""),
+             fmtClock(iv.start) + '<span class="arw">&rarr;</span>' + fmtClock(iv.end),
+             fmtDur(iv.end - iv.start));
+      }
+    }
+
+    // a logged break that never showed up as a gap between sessions
+    var unseen = r.breakMs - r.gapMs;
+    if(unseen > 30000)
+      frow("brk", "Break logged by server", "not visible as a gap between sessions", fmtDur(unseen));
+
+    if(r.done){
+      frow("leave ok", "Target complete — free to leave",
+           fmtDur(r.worked) + " worked of " + targetLabel,
+           r.live ? "Now" : fmtClock(r.lastEnd));
+    }else{
+      frow("leave", "Expected leave time",
+           fmtDurUp(r.remaining) + " still to go" + (r.live ? "" : " · once you punch back in"),
+           fmtClock(r.leaveAt));
+    }
+
+    // --- warnings
+    var notes = [];
+    if(r.stale)
+      notes.push("A session has no punch_out and is not from today, so it was counted as zero.");
+    if(!r.isToday)
+      notes.push("These punches are from " + fmtDate(m.date) + ", so nothing is ticking live.");
+    if(r.breakFromApi)
+      notes.push("break_minutes (" + fmtDur(m.apiBreakMs) + ") is larger than the gaps between sessions (" +
+                 fmtDur(r.gapMs) + "); the larger value was used and pushes your leave time later.");
+    if(m.apiTotalMs !== null && Math.abs(m.apiTotalMs - r.worked) > 120000 && !r.live)
+      notes.push("total_today_minutes reports " + fmtDur(m.apiTotalMs) + " but the session timestamps add up to " +
+                 fmtDur(r.worked) + "; the timestamps were used.");
+
+    var wb = $("warnBox");
+    if(notes.length){ wb.style.display = "block"; wb.textContent = notes.join(" "); }
+    else wb.style.display = "none";
+
+    // --- meta
+    var meta = [];
+    if(m.employee) meta.push(String(m.employee));
+    meta.push(fmtDate(m.date));
+    if(m.status) meta.push(String(m.status));
+    meta.push(tzLabel(TZ));
+    $("metaHint").textContent = meta.join(" · ");
+    $("wallZone").textContent = tzLabel(TZ);
+
+    $("emptyState").style.display = "none";
+    $("results").classList.add("show");
+
+    if(liveTimer) clearInterval(liveTimer);
+    if(r.live && !r.done) liveTimer = setInterval(function(){ render(state); }, 1000);
+  }
+
+  /* ---------------- wiring ---------------- */
+
+  function showErr(msg){ var e = $("errBox"); e.textContent = msg; e.classList.add("show"); }
+  function hideErr(){ $("errBox").classList.remove("show"); }
+
+  function reset(){
+    if(liveTimer) clearInterval(liveTimer);
+    liveTimer = null;
+    state = null;
+    $("results").classList.remove("show");
+    $("emptyState").style.display = "block";
+    $("metaHint").textContent = "";
+  }
+
+  $("submitBtn").addEventListener("click", function(){
+    hideErr();
+    var txt = $("apiInput").value.trim();
+    if(!txt){ showErr("Paste an API response first."); return; }
+    try{
+      var parsed = parse(txt);
+      state = parsed;
+      render(state);
+      $("part2").scrollIntoView({ behavior: "smooth", block: "start" });
+    }catch(err){
+      reset();
+      showErr(err.message);
+    }
+  });
+
+  // the exact response shape from /my-today, anchored to right now
+  function isoNow(minsAgo){
+    var d = new Date(Date.now() - minsAgo * 60000);
+    var off = -d.getTimezoneOffset(), sign = off < 0 ? "-" : "+", a = Math.abs(off);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" +
+           pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) +
+           sign + pad(Math.floor(a / 60)) + ":" + pad(a % 60);
+  }
+
+  $("sampleBtn").addEventListener("click", function(){
+    var punchIn = isoNow(160);
+    $("apiInput").value = JSON.stringify({
+      status: "working",
+      current_session: { id: 119688, punch_in: punchIn, punch_out: null, duration_minutes: null },
+      sessions_today: [ { id: 119688, punch_in: punchIn, punch_out: null, duration_minutes: null } ],
+      total_today_minutes: 0,
+      target_minutes: 480,
+      break_minutes: 0
+    }, null, 2);
+    hideErr();
+  });
+
+  $("fullBtn").addEventListener("click", function(){
+    var a = isoNow(300), b = isoNow(140), c = isoNow(95);
+    $("apiInput").value = JSON.stringify({
+      status: "working",
+      current_session: { id: 119702, punch_in: c, punch_out: null, duration_minutes: null },
+      sessions_today: [
+        { id: 119688, punch_in: a, punch_out: b, duration_minutes: 160 },
+        { id: 119702, punch_in: c, punch_out: null, duration_minutes: null }
+      ],
+      total_today_minutes: 160,
+      target_minutes: 480,
+      break_minutes: 45
+    }, null, 2);
+    hideErr();
+  });
+
+  $("clearBtn").addEventListener("click", function(){
+    $("apiInput").value = "";
+    hideErr();
+    reset();
+  });
+
+  $("apiInput").addEventListener("keydown", function(e){
+    if((e.ctrlKey || e.metaKey) && e.key === "Enter") $("submitBtn").click();
+  });
+
+  (function tick(){
+    $("wallClock").textContent = fmtClock(new Date()).replace(/ (AM|PM)$/, "$1");
+    setTimeout(tick, 1000);
+  })();
+
+})();
+</script>
+</body>
+</html>
