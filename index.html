@@ -120,7 +120,7 @@
   .pill.done{background:rgba(34,197,94,.13);color:#7ee0a0;border:1px solid rgba(34,197,94,.35)}
   .pill.off{background:rgba(139,152,169,.12);color:var(--muted);border:1px solid var(--line)}
   .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-  .pill.live .dot{animation:pulse 1.4s ease-in-out infinite}
+  .pill.live .dot,.pill.tick .dot{animation:pulse 1.4s ease-in-out infinite}
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 
   /* filling time loader */
@@ -420,10 +420,9 @@
   var DCIRC     = 2 * Math.PI * 34;        // discipline ring circumference
 
   /* Discipline rule: sitting punched in for more than 4 hours straight is poor
-     practice, so the stretch is tracked separately from the 8h target. A gap
-     shorter than MIN_BREAK_MS (stepping out for a minute) does not reset it. */
+     practice. The window is per punch-in — punching out for a break ends it and
+     the next punch-in starts a fresh 4h, never a running total for the day. */
   var STRETCH_LIMIT_MS = 4 * 3600000;
-  var MIN_BREAK_MS     = 5 * 60000;
   var state     = null;                    // last parsed model
   var liveTimer = null;
   var TZ        = null;                    // display offset in minutes east of UTC (from the API timestamps)
@@ -718,11 +717,12 @@
     var anchor    = open ? now : lastEnd;          // on a break -> assume you punch back in now
     var leaveAt   = done ? lastEnd : new Date(anchor.getTime() + remaining + extraBreak);
 
-    // Current unbroken stretch: walk back while the gaps are too short to count as a break.
-    var ci = blocks.length - 1;
-    while(ci > 0 && (blocks[ci].start - blocks[ci - 1].end) < MIN_BREAK_MS) ci--;
-    var contStart  = blocks[ci].start;
-    var contMs     = Math.max(0, lastEnd - contStart);
+    // Discipline stretch — one 4h window per punch-in. Any punch-out ends the
+    // stretch, so once a break is taken the window starts again from the new
+    // punch-in and nothing is carried over from earlier in the day.
+    var lastBlk    = blocks[blocks.length - 1];
+    var contStart  = lastBlk.start;
+    var contMs     = Math.max(0, lastBlk.end - lastBlk.start);
     var breakDueAt = new Date(contStart.getTime() + STRETCH_LIMIT_MS);
     var breakIn    = Math.max(0, breakDueAt - anchor);
 
@@ -782,7 +782,8 @@
     }
 
     var pill = $("statusPill"), ptxt = $("statusTxt");
-    if(r.done){      pill.className = "pill done"; ptxt.textContent = "Target complete — free to leave"; }
+    if(r.done && r.live){ pill.className = "pill done tick"; ptxt.textContent = "Target complete — overtime still counting"; }
+    else if(r.done){ pill.className = "pill done"; ptxt.textContent = "Target complete — free to leave"; }
     else if(r.live){ pill.className = "pill live"; ptxt.textContent = "Punched in — counting live"; }
     else if(r.stale){pill.className = "pill off";  ptxt.textContent = "Session left open"; }
     else{            pill.className = "pill off";  ptxt.textContent = "Punched out — clock paused"; }
@@ -797,25 +798,25 @@
       $("discFaceB").textContent = "!";
       $("discFaceS").textContent = "break now";
       $("discK").textContent     = "Discipline alert";
-      $("discMain").innerHTML    = "Punched in <b>" + fmtDur(r.contMs) + "</b> straight";
-      $("discSub").innerHTML     = "That is <b>" + fmtDurUp(r.contMs - STRETCH_LIMIT_MS) +
-                                   "</b> past the 4h limit — punch out for a short break now.";
+      $("discMain").innerHTML    = "<b>" + fmtDur(r.contMs) + "</b> punched in continuously";
+      $("discSub").innerHTML     = "4h completed at <b>" + fmtClock(r.breakDueAt) +
+                                   "</b> — take a break now; the counter restarts at your next punch-in.";
     }else if(r.live){
       disc.className = "disc";
-      $("discFaceB").textContent = fmtClock(r.breakDueAt);
-      $("discFaceS").textContent = "break by";
+      $("discFaceB").textContent = fmtDur(r.contMs);
+      $("discFaceS").textContent = "punched in";
       $("discK").textContent     = "Break discipline";
-      $("discMain").innerHTML    = "Take a short break by <b>" + fmtClock(r.breakDueAt) + "</b>";
-      $("discSub").innerHTML     = "<b>" + fmtDurUp(r.breakIn) + "</b> left of the 4h continuous limit · " +
-                                   fmtDur(r.contMs) + " in this stretch.";
+      $("discMain").innerHTML    = "<b>" + fmtDur(r.contMs) + "</b> punched in continuously";
+      $("discSub").innerHTML     = "since " + fmtClock(r.contStart) + " · break needed at <b>" +
+                                   fmtClock(r.breakDueAt) + "</b>";
     }else{
       disc.className = "disc is-ok";
-      $("discFaceB").textContent = "4h";
-      $("discFaceS").textContent = "limit";
+      $("discFaceB").textContent = "0h 00m";
+      $("discFaceS").textContent = "not counting";
       $("discK").textContent     = "Break discipline";
-      $("discMain").textContent  = r.isToday ? "No live stretch running" : "Nothing running";
+      $("discMain").textContent  = r.isToday ? "Not punched in" : "Nothing running";
       $("discSub").innerHTML     = "Last stretch <b>" + fmtDur(r.contMs) +
-                                   "</b> · the 4h countdown restarts when you punch back in.";
+                                   "</b> · the counter starts from zero at your next punch-in.";
     }
 
     // --- stat cards
@@ -920,11 +921,11 @@
     // break due row — sits between the running session and the leave time
     if(r.live && r.overStretch){
       frow("due bad", "Break overdue",
-           fmtDur(r.contMs) + " punched in without a break · limit 4h",
+           fmtDur(r.contMs) + " punched in continuously · 4h completed " + fmtClock(r.breakDueAt),
            "now");
     }else if(r.live){
       frow("due", "Break due by",
-           fmtDurUp(r.breakIn) + " left of the 4h continuous limit",
+           fmtDur(r.contMs) + " punched in continuously since " + fmtClock(r.contStart),
            fmtClock(r.breakDueAt));
     }
 
@@ -941,8 +942,9 @@
     // --- warnings
     var notes = [];
     if(r.live && r.overStretch)
-      notes.push("You have been punched in " + fmtDur(r.contMs) + " without a break — anything over 4h straight is " +
-                 "poor work discipline. Take a short break now.");
+      notes.push("You have been punched in " + fmtDur(r.contMs) + " continuously (4h completed at " +
+                 fmtClock(r.breakDueAt) + ") — anything over 4h straight is poor work discipline. Punch out for a " +
+                 "short break; the counter starts again from zero at your next punch-in.");
     if(r.stale)
       notes.push("A session has no punch_out and is not from today, so it was counted as zero.");
     if(!r.isToday)
@@ -971,8 +973,10 @@
     $("emptyState").style.display = "none";
     $("results").classList.add("show");
 
+    // The total keeps running past the target — overtime is still working time,
+    // so the clock only stops when the session is actually punched out.
     if(liveTimer) clearInterval(liveTimer);
-    if(r.live && !r.done) liveTimer = setInterval(function(){ render(state); }, 1000);
+    if(r.live) liveTimer = setInterval(function(){ render(state); }, 1000);
   }
 
   /* ---------------- wiring ---------------- */
